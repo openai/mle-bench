@@ -22,6 +22,16 @@ def prepare_for_metric(
             f"Expected {len(answers)} rows in submission, got {len(submission)}"
         )
 
+    assert "id" in answers.columns, "Expected 'id' column in answers"
+    answer_ids = pd.Index(answers["id"])
+    assert answer_ids.is_unique and not answer_ids.hasnans, "Expected unique, non-null answer ids"
+    if "id" not in submission.columns:
+        raise InvalidSubmissionError("Expected 'id' column in submission")
+    submission = submission.set_index("id")
+    if not submission.index.is_unique or not answer_ids.isin(submission.index).all():
+        raise InvalidSubmissionError("Expected exactly one prediction for each answer id")
+    submission = submission.loc[answer_ids]
+
     true_labels_formation, true_labels_bandgap = (
         answers["formation_energy_ev_natom"],
         answers["bandgap_energy_ev"],
