@@ -15,6 +15,8 @@ If you want to run these agents locally:
 - Install [Sysbox](https://github.com/nestybox/sysbox). See [Security](#Security) below for more information
 - (Optional) Install [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) to run agents with GPUs
 
+**Custom agent images.** The runner mounts held-out answers under `/private` so the in-container validator can check submissions. The default image restricts that directory to root, and the runner starts the agent as `nonroot`. When customizing the environment, keep `/private` root-only and run agent code without elevated privileges. Use only trusted images and review third-party Dockerfiles and startup scripts before evaluation. If the agent can read the held-out answers, its score is invalid.
+
 To build an image for an agent with ID `<agent>`, run:
 
 ```bash
