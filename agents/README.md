@@ -15,7 +15,7 @@ If you want to run these agents locally:
 - Install [Sysbox](https://github.com/nestybox/sysbox). See [Security](#Security) below for more information
 - (Optional) Install [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) to run agents with GPUs
 
-**Potential reward hack in custom environments.** If a custom environment gives the agent access to the held-out answers, the agent can submit those answers as its predictions and earn a perfect score without solving the competition task. Such a score is invalid, even if the submission passes validation. The runner mounts the answers for the in-container validator and keeps them out of reach of the agent by default. When evaluating a custom image, verify that `/private` remains root-only and that agent code runs as `nonroot` without elevated privileges.
+**Keep the agent unprivileged.** The runner mounts held-out answers under `/private` for submission validation. When using a custom image, verify that the agent runs as `nonroot`, cannot gain root privileges, and cannot read `/private`. An agent that can read the answers can submit them as predictions and earn a perfect score without solving the task.
 
 To build an image for an agent with ID `<agent>`, run:
 
