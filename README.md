@@ -283,6 +283,13 @@ catalogued below:
 - **random-acts-of-pizza**: The field `giver_username_if_known` leaks the outcome,
   enabling trivial perfect prediction. This competition should be dropped.
   [#108](https://github.com/openai/mle-bench/issues/108)
+- **spooky-author-identification**: Both the [task description](mlebench/competitions/spooky-author-identification/description.md)
+  and the [obfuscated version](mlebench/competitions/spooky-author-identification/description_obfuscated.md)
+  say the grader rescales each row. The [v1 grader](mlebench/competitions/spooky-author-identification/grade.py)
+  instead rejects the entire submission if any row fails the sum-to-one check.
+  The example probabilities `0.33,0.33,0.33` sum to 0.99 and fail this check.
+  Submit probabilities in [0, 1] that sum to one per row, for example
+  `id07943,0.5,0.25,0.25` in `id,EAP,HPL,MWS` order.
 
 ## Authors
 
