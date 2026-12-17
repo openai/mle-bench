@@ -16,6 +16,8 @@ def prepare_for_metric(submission: pd.DataFrame, answers: pd.DataFrame) -> dict:
         raise InvalidSubmissionError(
             "Submission DataFrame must have 'customer_id' and 'prediction' columns."
         )
+    if not submission["customer_id"].is_unique:
+        raise InvalidSubmissionError("Submission must have one row per customer_id")
     if not (set(submission["customer_id"]) >= set(answers["customer_id"])):
         raise InvalidSubmissionError(
             "Submission customer_id must be a superset of answers customer_id"

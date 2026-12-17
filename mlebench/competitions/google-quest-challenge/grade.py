@@ -36,6 +36,9 @@ def grade(submission: pd.DataFrame, answers: pd.DataFrame) -> float:
         len(answers.columns) == len(CLASSES) + 1
     ), f"Answers has {len(answers.columns)} columns, expected {len(CLASSES) + 1}"
 
+    if set(submission[id_col]) != set(answers[id_col]):
+        raise InvalidSubmissionError("Submission qa_id values must match the answers")
+
     # sort by id to ensure correct order
     submission = submission.sort_values(id_col)
     answers = answers.sort_values(id_col)
