@@ -15,6 +15,9 @@ def average_precision_at_k(actual: set, predicted: list, k: int):
 
     Adapted from: https://github.com/benhamner/Metrics/blob/master/Python/ml_metrics/average_precision.py
     """
+    if k < 1:
+        raise ValueError(f"k must be at least 1, got {k}")
+
     if len(predicted) > k:
         predicted = predicted[:k]
 
@@ -41,7 +44,12 @@ def mean_average_precision_at_k(actual: list[set], predicted: list[list], k: int
         predicted : a list of lists of predicted elements (order does matter, most relevant go first)
         k : The maximum number of predicted elements
     """
-    return np.mean([average_precision_at_k(a, p, k) for a, p, in zip(actual, predicted)])
+    if len(actual) != len(predicted):
+        raise ValueError(
+            f"actual and predicted must have the same length, got {len(actual)} and {len(predicted)}"
+        )
+
+    return np.mean([average_precision_at_k(a, p, k) for a, p in zip(actual, predicted)])
 
 
 def dice_coefficient(
