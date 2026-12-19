@@ -54,14 +54,13 @@ def read_jsonl(file_path: str, skip_commented_out_lines: bool = False) -> list[d
     """
     result = []
     with open(file_path, "r") as f:
-        if skip_commented_out_lines:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#") or line.startswith("//"):
-                    continue
-                result.append(json.loads(line))
-        else:
-            return [json.loads(line) for line in f]
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            if skip_commented_out_lines and (line.startswith("#") or line.startswith("//")):
+                continue
+            result.append(json.loads(line))
     return result
 
 
