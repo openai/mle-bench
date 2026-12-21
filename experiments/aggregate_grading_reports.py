@@ -56,7 +56,10 @@ class AggregateMetric:
     mean: float
     ci_lower: float
     ci_upper: float
-    standard_error: float
+    standard_error: float  # across seeds: repeatability on this fixed set of competitions
+    # Bootstrap SE over competitions: how much the metric would move on a different draw of
+    # competitions. This, not the seed SE, is what matters when ranking agents.
+    competition_standard_error: float | None = None
 
 
 @dataclass(frozen=True)
@@ -159,8 +162,49 @@ def calculate_metrics_for_a_seed(competitions: list[CompetitionReport]) -> SeedM
     )
 
 
+# SeedMetrics field -> predicate on a CompetitionReport (all are percentages of competitions).
+_PERCENTAGE_METRICS = {
+    "submission_exists_percentage": lambda r: r.submission_exists,
+    "valid_submissions_percentage": lambda r: r.valid_submission,
+    "above_median_percentage": lambda r: r.above_median,
+    "gold_medal_percentage": lambda r: r.gold_medal,
+    "silver_medal_percentage": lambda r: r.silver_medal,
+    "bronze_medal_percentage": lambda r: r.bronze_medal,
+    "any_medal_percentage": lambda r: r.gold_medal or r.silver_medal or r.bronze_medal,
+}
+
+
+def competition_bootstrap_standard_errors(
+    seeds: list[list[CompetitionReport]],
+    n_bootstrap: int = 10_000,
+    random_state: int = 0,
+) -> dict[str, float]:
+    """Bootstrap SE of each seed-averaged percentage when resampling *competitions*.
+
+    The seed SEM measures how repeatable an agent is on these competitions. It says
+    nothing about how the score would change on a different draw of competitions, which
+    is what decides whether two agents' ranking is an order or a tie. Every seed must
+    contain the same competitions in the same order (see ``build_complete_seeds``).
+    """
+    if not seeds:
+        raise ValueError("No seeds provided.")
+    n_comps = len(seeds[0])
+    rng = np.random.default_rng(random_state)
+    idx = rng.integers(0, n_comps, size=(n_bootstrap, n_comps))
+
+    standard_errors: dict[str, float] = {}
+    for key, predicate in _PERCENTAGE_METRICS.items():
+        # per-competition success rate averaged over seeds, shape (n_comps,)
+        per_comp = np.mean([[float(predicate(r)) for r in seed] for seed in seeds], axis=0)
+        boot = per_comp[idx].mean(axis=1) * 100
+        standard_errors[key] = float(np.std(boot, ddof=1))
+    return standard_errors
+
+
 def average_metrics_across_seeds(
-    seed_metrics: list[SeedMetrics], expected_comps: int
+    seed_metrics: list[SeedMetrics],
+    expected_comps: int,
+    seeds: list[list[CompetitionReport]] | None = None,
 ) -> AggregateMetrics:
     if not seed_metrics:
         raise ValueError(
@@ -175,6 +219,8 @@ def average_metrics_across_seeds(
             if isinstance(value, (int, float)):
                 all_values[key].append(float(value))
 
+    competition_ses = competition_bootstrap_standard_errors(seeds) if seeds else {}
+
     metrics_summary: dict[str, AggregateMetric] = {}
     for key, values in all_values.items():
         mean = float(np.mean(values))
@@ -186,6 +232,7 @@ def average_metrics_across_seeds(
             ci_lower=ci_lower,
             ci_upper=ci_upper,
             standard_error=sem,
+            competition_standard_error=competition_ses.get(key),
         )
 
     return AggregateMetrics(
@@ -316,7 +363,9 @@ def main(grading_reports: list[str], num_seeds: int, split: str, pad_missing: bo
         print(f"Seed {i + 1}: {seed_metric}")
         seed_metrics.append(seed_metric)
 
-    average_metrics = average_metrics_across_seeds(seed_metrics, len(competition_ids))
+    average_metrics = average_metrics_across_seeds(
+        seed_metrics, len(competition_ids), seeds=usable_seeds
+    )
     print("------\nAverage metrics across seeds:")
     print(json.dumps(asdict(average_metrics), indent=2))
 
