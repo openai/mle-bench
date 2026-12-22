@@ -1,14 +1,13 @@
 import json
-import os
-import tarfile
 import uuid
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Optional
 
 import docker
 from docker import DockerClient
 from docker.models.containers import Container
 
+from environment.output import extract_output_archive
 from mlebench.registry import Competition
 from mlebench.utils import get_logger, get_timestamp
 
@@ -50,68 +49,17 @@ def reconcile_args(config_args: Optional[str] = None, dict_args: Optional[dict] 
 
 
 def extract_from_container_sysbox(container: Container, container_file_path: str, local_dir: Path):
-    """
-    Extracts a file or directory from a container to a specified local directory.
-    """
-    try:
-        # Get the directory and base name of the file or directory to extract
-        dir_name = os.path.dirname(container_file_path)
-        base_name = os.path.basename(container_file_path)
-
-        # Construct the tar command to tar the base_name and output to stdout
-        command = ["tar", "cf", "-", "-C", dir_name, base_name]
-        exec_result = container.exec_run(cmd=command, stdout=True, stderr=True, stream=True)
-
-        # Create a file-like object from the output generator
-        import io
-
-        class StreamWrapper(io.RawIOBase):
-            def __init__(self, generator):
-                self.generator = generator
-                self.leftover = b""
-
-            def readinto(self, b):
-                try:
-                    chunk = next(self.generator)
-                except StopIteration:
-                    return 0  # EOF
-                n = len(chunk)
-                b[:n] = chunk
-                return n
-
-        stream_wrapper = StreamWrapper(exec_result.output)
-
-        # Extract the tar stream
-        with tarfile.open(fileobj=stream_wrapper, mode="r|") as tar:
-            tar.extractall(path=local_dir)
-
-    except FileNotFoundError:
-        logger.warning(f"Nothing found in container at {container_file_path}.")
-    except Exception as e:
-        logger.error(f"Error extracting output file: {e}")
+    """Collect an output through the tar command used by Sysbox."""
+    path = PurePosixPath(container_file_path)
+    command = ["tar", "cf", "-", "-C", str(path.parent), "--", path.name]
+    result = container.exec_run(cmd=command, stdout=True, stderr=False, stream=True)
+    extract_output_archive(result.output, container_file_path, local_dir)
 
 
 def extract_from_container(container: Container, container_file_path: str, local_dir: Path):
-    """
-    Extracts a file or directory from a container to a specified local directory.
-    """
-    try:
-        stream, _ = container.get_archive(container_file_path)
-        tmp_tar_path = local_dir / "tmp.tar"
-
-        with open(tmp_tar_path, "wb") as f:
-            for chunk in stream:
-                f.write(chunk)
-
-        # extracts the original file(s) from the tar file
-        with tarfile.open(tmp_tar_path, "r") as tar:
-            tar.extractall(path=local_dir)
-
-        tmp_tar_path.unlink()
-    except FileNotFoundError:
-        logger.warning(f"Nothing found in container at {container_file_path}.")
-    except Exception as e:
-        logger.error(f"Error extracting output file: {e}")
+    """Collect an output through the Docker archive API."""
+    stream, _ = container.get_archive(container_file_path)
+    extract_output_archive(stream, container_file_path, local_dir)
 
 
 def create_competition_container(
