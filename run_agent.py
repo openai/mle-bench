@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import time
-import traceback
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -34,6 +34,43 @@ class Task:
     container_config: dict[str, Any]
 
 
+def _run_task(idx: int, task: Task, client: docker.DockerClient, retain: bool) -> bool:
+    # The container thread owns its log until it exits, even if the worker is cancelled.
+    run_logger = get_logger(str(task.path_to_run))
+    with closing(logging.FileHandler(task.path_to_run / "run.log")) as handler:
+        handler.setFormatter(logging.getLogger().handlers[0].formatter)
+        propagate = run_logger.propagate
+        run_logger.addHandler(handler)
+        run_logger.propagate = False
+        try:
+            run_logger.info(
+                f"[Worker {idx}] Running seed {task.seed} for {task.competition.id} and agent {task.agent.name}"
+            )
+            run_in_container(
+                client=client,
+                competition=task.competition,
+                agent=task.agent,
+                image=task.agent.name,
+                container_config=task.container_config,
+                retain_container=retain,
+                run_dir=task.path_to_run,
+                logger=run_logger,
+            )
+            run_logger.info(
+                f"[Worker {idx}] Finished running seed {task.seed} for {task.competition.id} and agent {task.agent.name}"
+            )
+            return True
+        except Exception:
+            run_logger.exception(
+                f"Run failed for seed {task.seed}, agent {task.agent.id} and competition "
+                f"{task.competition.id}"
+            )
+            return False
+        finally:
+            run_logger.removeHandler(handler)
+            run_logger.propagate = propagate
+
+
 async def worker(
     idx: int,
     queue: asyncio.Queue[Task],
@@ -42,49 +79,14 @@ async def worker(
 ) -> None:
     while True:
         task = await queue.get()
-
-        # Create logger for the run
-        run_logger = get_logger(str(task.path_to_run))
-        log_file_handler = logging.FileHandler(task.path_to_run / "run.log")
-        log_file_handler.setFormatter(
-            logging.getLogger().handlers[0].formatter
-        )  # match the formatting we have
-        run_logger.addHandler(log_file_handler)
-        run_logger.propagate = False
-
-        run_logger.info(
-            f"[Worker {idx}] Running seed {task.seed} for {task.competition.id} and agent {task.agent.name}"
-        )
-
-        task_output = {}
+        success = False
         try:
-            await asyncio.to_thread(
-                run_in_container,
-                client=client,
-                competition=task.competition,
-                agent=task.agent,
-                image=task.agent.name,
-                container_config=task.container_config,
-                retain_container=args.retain,
-                run_dir=task.path_to_run,
-                logger=run_logger,
-            )
-            task_output["success"] = True
-
-            run_logger.info(
-                f"[Worker {idx}] Finished running seed {task.seed} for {task.competition.id} and agent {task.agent.name}"
-            )
-        except Exception as e:
-            stack_trace = traceback.format_exc()
-            run_logger.error(type(e))
-            run_logger.error(stack_trace)
-            run_logger.error(
-                f"Run failed for seed {task.seed}, agent {task.agent.id} and competition "
-                f"{task.competition.id}"
-            )
-            task_output["success"] = False
+            success = await asyncio.to_thread(_run_task, idx, task, client, args.retain)
+        except Exception:
+            # Opening the run log can fail before there is a handler to report to.
+            logger.exception(f"Worker {idx} failed to run {task.run_id}")
         finally:
-            tasks_outputs[task.run_id] = task_output
+            tasks_outputs[task.run_id] = {"success": success}
             queue.task_done()
 
 
