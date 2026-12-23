@@ -1,5 +1,6 @@
 """Helper classes related to grading"""
 import inspect
+import math
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Optional
@@ -33,12 +34,19 @@ class Grader:
     def from_dict(data: dict) -> "Grader":
         return Grader(**data)
 
+    def grade(self, submission: pd.DataFrame, answers: Any) -> float:
+        """Return the unrounded score or raise if the grader produced a non-finite result."""
+        score = self.grade_fn(submission, answers)
+        if not math.isfinite(score):
+            raise InvalidSubmissionError("Grader returned a non-finite score.")
+        return score
+
     def __call__(self, submission: pd.DataFrame, answers: Any) -> Optional[float]:
         """
         Runs the grading function on a submission, returning the score rounded to 5 decimal places.
         """
         try:
-            score = self.grade_fn(submission, answers)
+            score = self.grade(submission, answers)
         except InvalidSubmissionError as e:
             logger.warning(f"Invalid submission: {e}")
             return None
