@@ -41,7 +41,7 @@ def mean_average_precision_at_k(actual: list[set], predicted: list[list], k: int
         predicted : a list of lists of predicted elements (order does matter, most relevant go first)
         k : The maximum number of predicted elements
     """
-    return np.mean([average_precision_at_k(a, p, k) for a, p, in zip(actual, predicted)])
+    return np.mean([average_precision_at_k(a, p, k) for a, p in zip(actual, predicted, strict=True)])
 
 
 def dice_coefficient(
