@@ -115,6 +115,7 @@ def validate_submission(submission: Path, competition: Competition) -> tuple[boo
 
     try:
         competition.grader.grade(read_csv(submission), read_csv(competition.answers))
+        competition.grader.grade(read_csv(submission), load_answers(competition.answers))
     except Exception as e:
         return (
             False,
