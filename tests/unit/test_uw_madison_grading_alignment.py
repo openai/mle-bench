@@ -41,6 +41,31 @@ def test_row_order_does_not_change_score():
     assert grade(submission, answers.copy()) == pytest.approx(1.0)
 
 
+def test_row_order_with_mixed_image_dimensions():
+    # Two case-days with different image shapes (2x3 and 4x2). Reordering
+    # either frame must not pair a mask with the other case-day's
+    # dimensions when the RLE strings are decoded.
+    answers = pd.DataFrame(
+        {
+            "id": [
+                "case1_day1_slice_0001",
+                "case1_day1_slice_0001",
+                "case2_day1_slice_0001",
+                "case2_day1_slice_0001",
+            ],
+            "class": ["large_bowel", "stomach", "large_bowel", "stomach"],
+            "predicted": ["1 1", "6 1", "2 1", "8 1"],
+            "image_height": [2, 2, 4, 4],
+            "image_width": [3, 3, 2, 2],
+        }
+    )
+    submission = make_perfect_submission(answers)
+    reversed_answers = answers.iloc[::-1].reset_index(drop=True)
+    reversed_submission = submission.iloc[::-1].reset_index(drop=True)
+    assert grade(submission.copy(), reversed_answers) == pytest.approx(1.0)
+    assert grade(reversed_submission, answers.copy()) == pytest.approx(1.0)
+
+
 def test_missing_rows_are_rejected():
     answers = make_answers()
     submission = make_perfect_submission(answers).iloc[:2]
