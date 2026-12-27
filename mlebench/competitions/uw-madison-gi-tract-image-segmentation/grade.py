@@ -54,8 +54,29 @@ def prepare_for_metric(submission: DataFrame, answers: DataFrame):
 
     assert "image_height" in answers.columns, "image_height column not found in answers"
     assert "image_width" in answers.columns, "image_width column not found in answers"
+    assert {"id", "class", "predicted"}.issubset(
+        set(answers.columns)
+    ), "Answers must have columns: id, class, predicted"
     if not {"id", "class", "predicted"}.issubset(set(submission.columns)):
         raise InvalidSubmissionError("Submission must have columns: id, class, predicted")
+    if submission[["id", "class"]].isna().any().any():
+        raise InvalidSubmissionError("Submission id and class values must not be missing")
+
+    # Each answer row is one (id, class) pair. Require the submission to cover
+    # exactly those pairs, so missing, extra, duplicated, or mislabelled rows
+    # are rejected instead of being silently dropped or paired by position.
+    submission_keys = sorted(zip(submission["id"].astype(str), submission["class"].astype(str)))
+    answer_keys = sorted(zip(answers["id"].astype(str), answers["class"].astype(str)))
+    if submission_keys != answer_keys:
+        raise InvalidSubmissionError(
+            "Submission must contain exactly one row for each (id, class) pair in the "
+            f"answers. Got {len(submission)} submission rows for {len(answers)} answer rows."
+        )
+
+    # Align rows by (id, class) so the score does not depend on row order.
+    # Copy first so grading does not mutate the caller's dataframes.
+    submission = submission.copy().sort_values(["id", "class"]).reset_index(drop=True)
+    answers = answers.copy().sort_values(["id", "class"]).reset_index(drop=True)
 
     # prepare appropriate types
     submission["predicted"] = submission["predicted"].fillna("")
