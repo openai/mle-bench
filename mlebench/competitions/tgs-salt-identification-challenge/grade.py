@@ -75,6 +75,11 @@ def iou_metric(y_true_in: ndarray, y_pred_in: ndarray) -> float:
     if np.sum(y_true_in) == 0 and np.sum(y_pred_in) > 0:
         return 0.0
 
+    # An empty prediction misses the true object at every threshold. Without this check,
+    # np.histogram puts the all-zero mask into the foreground bin and scores it as a match.
+    if np.sum(y_true_in) > 0 and np.sum(y_pred_in) == 0:
+        return 0.0
+
     labels = y_true_in
     y_pred = y_pred_in
 
