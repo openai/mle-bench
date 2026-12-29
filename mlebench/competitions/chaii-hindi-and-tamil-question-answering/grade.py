@@ -1,32 +1,24 @@
+from math import fsum
+
 from pandas import DataFrame
-from scipy.sparse import spmatrix
-from sklearn.metrics import jaccard_score
-from sklearn.preprocessing import MultiLabelBinarizer
 
 from mlebench.grade_helpers import InvalidSubmissionError
 
 
-def binarize_sentences(y_true: list[set[str]], y_pred: list[set[str]]) -> tuple[spmatrix, spmatrix]:
-    """
-    Binarizes lists of sentence sets so we can pass them as inputs to scipy.jaccard_score
-    """
-    all_words = list(set.union(*y_true, *y_pred))
-
-    mlb = MultiLabelBinarizer(classes=all_words, sparse_output=True)
-    y_true_bin = mlb.fit_transform(y_true)
-    y_pred_bin = mlb.transform(y_pred)
-
-    return y_true_bin, y_pred_bin
+def word_jaccard(prediction: str, answer: str) -> float:
+    """Compute the competition's word-level score for a single question."""
+    predicted = set(prediction.lower().split())
+    expected = set(answer.lower().split())
+    common = len(predicted & expected)
+    total = len(predicted) + len(expected) - common
+    # Preserve the previous zero score for a pair of empty answers.
+    return common / total if total else 0.0
 
 
 def prepare_for_grading(
     submission: DataFrame, answers: DataFrame, target_column: str
-) -> dict[str, spmatrix]:
-    """
-    Extracts the sentences from the dataframe
-    Splits them into sets of lowercased words
-    Binarizes these sets so we can pass them as inputs to scipy.jaccard_score
-    """
+) -> tuple[list[str], list[str]]:
+    """Validate and align answer strings by question ID."""
 
     if len(submission) != len(answers):
         raise InvalidSubmissionError("Submission should be the same length as the answers")
@@ -43,25 +35,12 @@ def prepare_for_grading(
     if (submission["id"].values != answers["id"].values).any():
         raise InvalidSubmissionError("Submission does not contain same IDs as test")
 
-    # pandas reads empty cells as NaNs, which are float. We fill with empty string to match type
-    submission[target_column] = submission[target_column].fillna("")
-    answers[target_column] = answers[target_column].fillna("")
-
-    y_pred = submission[target_column].tolist()
-    y_true = answers[target_column].tolist()
-
-    # split into sets of words
-    y_pred_sentence_sets = [set(sentence.lower().split()) for sentence in y_pred]
-    y_true_sentence_sets = [set(sentence.lower().split()) for sentence in y_true]
-
-    # binarize for jaccard_score
-    y_true_bin, y_pred_bin = binarize_sentences(y_true_sentence_sets, y_pred_sentence_sets)
-
-    return {"y_pred": y_pred_bin, "y_true": y_true_bin}
+    # CSV parsing can infer a numeric dtype for predictions consisting entirely of dates or counts.
+    predictions = submission[target_column].astype("string").fillna("").tolist()
+    targets = answers[target_column].astype("string").fillna("").tolist()
+    return predictions, targets
 
 
 def grade(submission: DataFrame, answers: DataFrame) -> float:
-    grading_input = prepare_for_grading(submission, answers, "PredictionString")
-
-    # we use average=`samples` to match what the competition description suggests
-    return jaccard_score(**grading_input, average="samples")
+    predictions, targets = prepare_for_grading(submission, answers, "PredictionString")
+    return fsum(word_jaccard(p, t) for p, t in zip(predictions, targets)) / len(targets)
