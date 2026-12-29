@@ -28,7 +28,12 @@ def kendall_tau(ground_truth: list[list[Any]], predictions: list[list[Any]]) -> 
     total_inversions = 0  # total inversions in predicted ranks across all instances
     total_2max = 0  # maximum possible inversions across all instances
     for gt, pred in zip(ground_truth, predictions):
-        ranks = [gt.index(x) for x in pred]  # rank predicted order in terms of ground truth
+        # Each cell must occur exactly once. Consume its rank as we read the prediction.
+        positions = {cell: i for i, cell in enumerate(gt)}
+        try:
+            ranks = [positions.pop(cell) for cell in pred]
+        except KeyError as e:
+            raise InvalidSubmissionError(f"Unknown or repeated cell id: {e}") from e
         total_inversions += count_inversions(ranks)
         n = len(gt)
         total_2max += n * (n - 1)
@@ -42,23 +47,15 @@ def prepare_for_metric(submission: pd.DataFrame, answers: pd.DataFrame) -> dict:
         raise InvalidSubmissionError("Submission must have 'id' and 'cell_order' columns")
     if set(submission["id"]) != set(answers["id"]):
         raise InvalidSubmissionError("Submission and answers must have the same ids")
-    # "cell_order" columns must be strings of space-separated cell ids: "54c7cab3 fe66203e 7844d5f8 ..."
-    submission["cell_order"] = submission["cell_order"].astype(str)
-    answers["cell_order"] = answers["cell_order"].astype(str)
 
-    # Sort by id to ensure we're comparing the same rows
-    submission = submission.sort_values("id")
-    answers = answers.sort_values("id")
-
-    ground_truth, predictions = [], []
-    target_column = "cell_order"
-    for (_, row_gt), (_, row_pred) in zip(submission.iterrows(), answers.iterrows()):
-        ground_truth_items = row_gt[target_column].split()
-        prediction_items = row_pred[target_column].split()
-        if len(ground_truth_items) != len(prediction_items):
+    # Align notebooks by id and split the space-separated cell ids in each column.
+    ground_truth = answers.sort_values("id")["cell_order"].astype(str).str.split().tolist()
+    predictions = (
+        submission.sort_values("id")["cell_order"].astype(str).fillna("").str.split().tolist()
+    )
+    for gt, pred in zip(ground_truth, predictions):
+        if len(gt) != len(pred):
             raise InvalidSubmissionError("Ground truth and predictions must have the same length")
-        ground_truth.append(ground_truth_items)
-        predictions.append(prediction_items)
     return {
         "ground_truth": ground_truth,
         "predictions": predictions,
