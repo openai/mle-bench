@@ -253,9 +253,14 @@ catalogued below:
     IDs are disjoint from those in train/val.
 - **icecube-neutrinos-in-deep-ice**: Checksums are mismatch.
   [#58](https://github.com/openai/mle-bench/issues/58)
-- **ranzcr-clip-catheter-line-classification**: The prepare.py script results in
-  missing columns in the sample submission.
-  [#30](https://github.com/openai/mle-bench/issues/30)
+- **ranzcr-clip-catheter-line-classification**:
+  - The prepare.py script results in missing columns in the sample submission.
+    [#30](https://github.com/openai/mle-bench/issues/30)
+  - The prepare.py script splits on `StudyInstanceUID` rather than `PatientID`,
+    so nearly all test images belong to patients who also appear in train.
+    Models can rely on patient-specific appearance instead of generalising,
+    which inflates reported scores.
+    [#181](https://github.com/openai/mle-bench/issues/181)
 - **dog-breed-identification**: The MLE-bench test split is created by holding
   out images from a publicly labeled source corpus derived from the Stanford
   Dogs Dataset, which agents may discover and leverage.
