@@ -129,11 +129,17 @@ def rle_decode(rle_string: str, height: int, width: int) -> ndarray:
         return np.zeros((height, width), dtype=bool)
 
     s = list(map(int, rle_string.split()))
+    assert len(s) % 2 == 0, "Each RLE start must have a matching length."
     starts, lengths = s[0::2], s[1::2]
 
     assert starts == sorted(starts), "The pairs in the RLE string must be sorted."
     assert all(x > 0 for x in starts), "All pairs in the RLE string must be positive integers."
     assert all(x > 0 for x in lengths), "All pairs in the RLE string must be positive integers."
+
+    # Check 1-based endpoints with Python integers before NumPy conversion.
+    assert all(
+        start + length - 1 <= height * width for start, length in zip(starts, lengths)
+    ), "RLE runs must stay within the image."
 
     # Convert to 0-based indices
     starts = np.array(starts) - 1
