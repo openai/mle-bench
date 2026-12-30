@@ -64,8 +64,21 @@ uv run python experiments/aggregate_grading_reports.py --experiment-id <exp_id> 
 uv run python experiments/aggregate_grading_reports.py --experiment-id <exp_id> --split split75
 ```
 
+To compare all four columns using the same seeds, run
+
+```bash
+uv run python experiments/aggregate_grading_reports.py --experiment-id <exp_id> --by-complexity
+```
+
+This prints one JSON object with `low`, `medium`, `high`, and `split75` summaries.
+It selects seeds on the full split before calculating each group's metrics.
+For example, if every competition has two reports and only the low group has
+a third, all four columns use two seeds. Separate `--split low` runs can use
+all three. The existing `--num-seeds` and `--pad-missing` options apply to the
+full split when using `--by-complexity`.
+
 Report the mean and standard error of the mean (SEM) for each of the splits on
-the reported `any_medal_percentage` metric. The `--split75` flag corresponds to
+the reported `any_medal_percentage` metric. The `split75` summary corresponds to
 the `All (%)` column.
 
 ## Benchmarking
