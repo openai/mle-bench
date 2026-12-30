@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections import defaultdict
+from contextlib import nullcontext, redirect_stdout
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -301,7 +303,15 @@ def select_seeds(
     return seeds[:num_seeds]
 
 
-def main(grading_reports: list[str], num_seeds: int, split: str, pad_missing: bool) -> None:
+def main(
+    grading_reports: list[str],
+    num_seeds: int,
+    split: str,
+    pad_missing: bool,
+    by_complexity: bool = False,
+) -> None:
+    if by_complexity and split != DEFAULT_SPLIT:
+        raise ValueError("The complexity breakdown requires the full split.")
     competition_reports = get_competition_reports(grading_reports)
     competition_ids = load_competition_ids(split)
     grouped_competition_reports = build_complete_seeds(
@@ -309,6 +319,20 @@ def main(grading_reports: list[str], num_seeds: int, split: str, pad_missing: bo
     )
 
     usable_seeds = select_seeds(grouped_competition_reports, num_seeds)
+
+    if by_complexity:
+        # Select seeds only once. Otherwise a better-covered split could include
+        # additional runs that were excluded from the overall score.
+        breakdown = {}
+        for name in ("low", "medium", "high", DEFAULT_SPLIT):
+            ids = set(load_competition_ids(name))
+            per_seed = [
+                calculate_metrics_for_a_seed([r for r in seed if r.competition_id in ids])
+                for seed in usable_seeds
+            ]
+            breakdown[name] = asdict(average_metrics_across_seeds(per_seed, len(ids)))
+        print(json.dumps(breakdown, indent=2))
+        return
 
     seed_metrics: list[SeedMetrics] = []
     for i, reports in enumerate(usable_seeds):
@@ -338,11 +362,17 @@ if __name__ == "__main__":
         default=-1,
         help="Number of seeds to use for averaging; use -1 to include all complete seeds",
     )
-    parser.add_argument(
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument(
         "--split",
         type=str,
         default=DEFAULT_SPLIT,
         help="Name or path of split file to use (default: split75).",
+    )
+    scope.add_argument(
+        "--by-complexity",
+        action="store_true",
+        help="Emit one JSON summary for low, medium, high and split75 using the same seeds.",
     )
     parser.add_argument(
         "--pad-missing",
@@ -355,7 +385,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     reports_list: list[str]
     if args.experiment_id:
-        reports_list = grading_reports_from_experiment(args.experiment_id)
+        # Keep missing-run warnings out of the JSON output.
+        with redirect_stdout(sys.stderr) if args.by_complexity else nullcontext():
+            reports_list = grading_reports_from_experiment(args.experiment_id)
     else:
         reports_list = args.grading_reports
-    main(reports_list, args.num_seeds, args.split, args.pad_missing)
+    main(reports_list, args.num_seeds, args.split, args.pad_missing, args.by_complexity)
