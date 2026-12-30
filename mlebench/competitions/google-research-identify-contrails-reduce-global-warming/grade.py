@@ -3,7 +3,6 @@ from pandas import DataFrame
 
 from mlebench.competitions.utils import rle_decode
 from mlebench.grade_helpers import InvalidSubmissionError
-from mlebench.metrics import dice_coefficient
 
 
 def grade(submission: DataFrame, answers: DataFrame) -> float:
@@ -43,35 +42,21 @@ def grade(submission: DataFrame, answers: DataFrame) -> float:
         answers["width"].values,
     )
 
-    try:
-        y_preds = np.array(
-            [
-                rle_decode(rle, height=int(height), width=int(width))
-                for (rle, height, width) in zip(y_trues_rle, y_true_height, y_true_width)
-            ]
-        )
-    except AssertionError as e:
-        raise InvalidSubmissionError(f"Error decoding RLE masks: {e}")
+    # Global Dice weights pixels across the whole test set. Accumulate its
+    # numerator and denominator before dividing, keeping only one pair of masks.
+    intersection = 0
+    foreground = 0
+    for pred_rle, true_rle, height, width in zip(
+        y_preds_rle, y_trues_rle, y_true_height, y_true_width
+    ):
+        height, width = int(height), int(width)
+        true_mask = rle_decode(true_rle, height=height, width=width)
+        try:
+            pred_mask = rle_decode(pred_rle, height=height, width=width)
+        except (AssertionError, ValueError) as e:
+            raise InvalidSubmissionError(f"Error decoding RLE masks: {e}") from e
 
-    y_trues = np.array(
-        [
-            rle_decode(rle, height=int(height), width=int(width))
-            for (rle, height, width) in zip(y_preds_rle, y_true_height, y_true_width)
-        ]
-    )
+        intersection += np.count_nonzero(pred_mask & true_mask)
+        foreground += np.count_nonzero(pred_mask) + np.count_nonzero(true_mask)
 
-    # Flatten from [3D array (list of 2D masks)] into [1D array] then compute a global dice coefficient
-    """
-    This competition is evaluated on the **global** Dice coefficient. The Dice coefficient can be used to compare the
-    pixel-wise agreement between a predicted segmentation and its corresponding ground truth. The formula is given by:
-    $$
-    \frac{2 \cdot |X \cap Y|}{|X| + |Y|}
-    $$
-    where X is the entire set of predicted contrail pixels for **all** observations in the test data and Y is the
-    ground truth set of **all** contrail pixels in the test data.
-    """
-    y_preds_flat = y_preds.ravel()
-    y_trues_flat = y_trues.ravel()
-    score = dice_coefficient(y_trues_flat, y_preds_flat)
-
-    return score
+    return 2 * intersection / foreground if foreground else np.nan
